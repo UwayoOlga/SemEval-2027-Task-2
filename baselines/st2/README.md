@@ -51,9 +51,6 @@ It writes `results/<phase>/predictions.csv` and
 - `load_st2_input(path)` validates phase inputs and returns only the four
   permitted input columns.
 
-Run the focused tests from this folder with `py -3 -m unittest test_data.py`
-on Windows or `python3 -m unittest test_data.py` elsewhere.
-
 ## Validation scoring
 
 `evaluation.py` builds validation inputs from the published development file
@@ -64,10 +61,27 @@ eligible target languages. After generating a development `predictions.csv`,
 run `python3 evaluation.py` (or `py -3 evaluation.py` on Windows) from this
 folder to report the score and per-target results.
 
+## Painting-grouped cross-validation
+
+`cross_validation.py` compares the source/prior baseline with the multi-source
+candidate using only training paintings. Each repeat holds out complete
+paintings in five folds, then randomly partitions each held-out painting's
+eligible languages into disjoint revealed-source and hidden-target sets. All
+revealed source shares are available for each hidden target; target counts are
+kept separate and used only for scoring. Results use the official hierarchical
+log loss.
+
+Run from this folder with `py -3 cross_validation.py` on Windows or
+`python3 cross_validation.py` elsewhere. Defaults are five folds, three repeats
+and seed 42. The script writes overall and per-target results under `results/`.
+This is a training-only estimate; it does not replace final evaluation on the
+competition's held-out paintings.
+
 Run all focused tests with `py -3 -m unittest test_data.py test_evaluation.py
-test_multisource_blend.py test_fetch_images.py` on Windows or
-`python3 -m unittest test_data.py test_evaluation.py test_multisource_blend.py
-test_fetch_images.py` elsewhere.
+test_multisource_blend.py test_fetch_images.py test_cross_validation.py` on
+Windows or `python3 -m unittest test_data.py test_evaluation.py
+test_multisource_blend.py test_fetch_images.py test_cross_validation.py`
+elsewhere.
 
 ## Multi-source candidate
 
@@ -81,3 +95,10 @@ languages from their own training priors. For development, run
 This candidate scored **0.747578 bits per annotator** on development, compared
 with **0.795384** for the supplied blend baseline, using the same evaluator.
 This is a development result, not a guarantee of evaluation-phase performance.
+
+On three repeats of five-fold painting-grouped cross-validation using training
+paintings only, the source/prior blend averaged **0.754322 ± 0.005853** bits
+per annotator; the multi-source blend averaged **0.708850 ± 0.014443**. Each
+repeat uses a fresh random revealed/hidden language partition for held-out
+paintings. This is encouraging evidence, not a guarantee of leaderboard
+performance.

@@ -44,36 +44,41 @@ class MultiSourceBlend:
         pairs = build_source_target_pairs(training_shares)
         source_prior = pairs["source_language"].map(self.language_priors)
         target_prior = pairs["target_language"].map(self.language_priors)
-        inputs = pairs[
-            ["painting", "source_language", "target_language", "source_p_positive"]
-        ]
-        targets = pairs[
-            [
-                "painting",
-                "source_language",
-                "target_language",
-                "target_k",
-                "target_n",
-                "target_p_positive",
-            ]
-        ]
-
+        pair_codes = pairs.groupby(
+            ["source_language", "target_language"], sort=True
+        ).ngroup().to_numpy()
+        pair_groups = pairs.groupby(
+            ["source_language", "target_language"], sort=True
+        )
+        pair_targets = pair_groups["target_language"].first().to_numpy()
+        pair_counts = np.bincount(pair_codes)
+        target_codes, _ = pd.factorize(pair_targets, sort=True)
+        target_pair_counts = np.bincount(target_codes)
+        target_prior_values = target_prior.to_numpy()
+        source_deviation = (
+            pairs["source_p_positive"] - source_prior
+        ).to_numpy()
+        positive_counts = pairs["target_k"].to_numpy()
+        annotator_counts = pairs["target_n"].to_numpy()
         best_score = float("inf")
         for weight in np.linspace(0, 1, 101):
-            predictions = pairs[TRIPLE_COLUMNS].copy()
-            predictions["p_positive"] = (
-                target_prior
-                + weight * (pairs["source_p_positive"] - source_prior)
-            ).clip(0.01, 0.99)
-            report = score_predictions(
-                inputs,
-                targets,
-                predictions,
-                min_source_partners=1,
-                min_paintings=1,
+            probability = np.clip(
+                target_prior_values + weight * source_deviation, 0.01, 0.99
             )
-            if report["log_loss_bits"] < best_score:
-                best_score = report["log_loss_bits"]
+            row_loss = -(
+                positive_counts * np.log2(probability)
+                + (annotator_counts - positive_counts)
+                * np.log2(1 - probability)
+            ) / annotator_counts
+            pair_loss = np.bincount(
+                pair_codes, weights=row_loss
+            ) / pair_counts
+            target_loss = np.bincount(
+                target_codes, weights=pair_loss
+            ) / target_pair_counts
+            macro_loss = float(target_loss.mean())
+            if macro_loss < best_score:
+                best_score = macro_loss
                 self.weight = float(weight)
         return self
 
