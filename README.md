@@ -1,0 +1,842 @@
+# SemEval-2027 Task 12: ArtEmotion-28
+
+### Cross-Cultural Multimodal Emotion and Sentiment Analysis Across 28 Languages
+
+[Subtasks](#subtasks) | [Get the Data](#getting-the-data) | [How to Participate](#how-to-participate) | [Important Dates](#important-dates) | [Ask a Question](https://github.com/artemotion-28/artemotion-28/issues)
+
+---
+
+Multimodal AI systems that combine vision and language are increasingly deployed
+for emotion understanding worldwide. These systems typically assume that visual
+features for emotion recognition transfer universally across cultures, an
+assumption rooted in predominantly Western training data. Cultural psychology
+research has long established that emotional expression and perception vary
+significantly between cultures.
+
+**ArtEmotion-28 asks participants to build systems that model how the emotional
+interpretation of visual content varies across languages and cultures.**
+
+This repository holds the public data release. It is built on
+[ArtELingo-28](https://www.artelingo.org) (Mohamed et al., EMNLP 2024):
+emotional responses to WikiArt paintings from native speakers of 28 languages.
+
+---
+
+# Contents
+
+- [Subtasks](#subtasks)
+  - [ST1: Cross-Cultural Emotion Prediction](#st1-cross-cultural-emotion-prediction)
+  - [ST2: Cross-Cultural Sentiment Divergence Prediction](#st2-cross-cultural-sentiment-divergence-prediction)
+  - [ST3: Image-Only Cross-Cultural Sentiment Prediction](#st3-image-only-cross-cultural-sentiment-prediction)
+- [Languages](#languages)
+- [Getting the Data](#getting-the-data)
+- [Dataset Description](#dataset-description)
+- [Class Distribution Per Language](#class-distribution-per-language)
+- [Working With the Data](#working-with-the-data)
+- [Evaluation](#evaluation)
+- [Baselines](#baselines)
+- [Important Dates](#important-dates)
+- [How to Participate](#how-to-participate)
+- [Competition Rules and Terms](#competition-rules-and-terms)
+- [FAQs](#faqs)
+- [Communication](#communication)
+- [Citation](#citation)
+- [Organizers](#organizers)
+- [Ethical Statement](#ethical-statement)
+- [License](#license)
+
+---
+
+# Subtasks
+
+Three subtasks. **You may enter any combination**,
+and within a subtask you may work on any subset of the 28 languages.
+
+## ST1: Cross-Cultural Emotion Prediction
+
+Given an **artwork image** and a **native-speaker caption** in a target
+language, predict **which of eight emotions** the caption expresses:
+
+| | | | |
+|---|---|---|---|
+| amusement | awe | contentment | excitement |
+| anger | disgust | fear | sadness |
+
+Instances annotated *something else* / *other* are excluded, leaving **160,504**
+labelled instances.
+
+**You must submit two runs: a text-only run and a multimodal (vision + text)
+run.** Requiring both is what makes the task measure the actual contribution of
+visual features in each language, rather than assuming multimodal is always
+better. In our baseline, fusion *underperforms* text-only in 19 of the 28
+languages (see [Baselines](#baselines)).
+
+> **The open challenge: make the image help.** Our multimodal baseline scores
+> *below* its own text-only counterpart (F1-Macro 0.535 vs. 0.550). A system
+> whose multimodal run beats its text-only run — and in which languages it
+> does — is a central result of this subtask, and every team's gain is
+> reported alongside the ranking.
+
+> **Your multimodal run must genuinely condition on the image.** Runs that do
+> not measurably do so are excluded from the multimodal leaderboard.
+>
+> *How this is checked:* the test file contains, alongside every real
+> instance, a **decoy** — the same caption paired with a different painting's
+> image. Rows are shuffled and ids are opaque, so you cannot tell which is
+> which; predict every row as normal, with the same system. The scorer looks
+> at the pairs your multimodal run labels correctly with only one of the two
+> images. A system that uses the image gets the real row right more often; one
+> that ignores it gets either right equally often. The run passes if
+> real-image wins outnumber wrong-image wins significantly (one-sided McNemar
+> test, p < 0.05). Only real rows count toward your scores.
+>
+> The same decoys check the other direction: a real row and its decoy differ
+> only in the image, so your **text-only run must give them the same label**.
+> Text-only runs that do not (below 99% agreement) are excluded from the
+> text-only results. Keep text-only inference deterministic.
+>
+> The organizers review all submissions for signs that a run does not
+> genuinely use the image, beyond the published checks. They may ask any
+> team, including every top-ranked team and any team whose runs are flagged in
+> that review, for its inference code and models, and rerun them on a fresh
+> test file with new decoys. Systems whose scores cannot be reproduced are
+> removed from the ranking.
+
+### Example
+
+A real instance from the training data:
+
+| Field | Value |
+|---|---|
+| `painting` | `mark-rothko_no-17-1961(1)` |
+| `image_name` | `Color_Field_Painting/mark-rothko_no-17-1961(1).jpg` |
+| `art_style` | `Color_Field_Painting` |
+| `language` | English |
+| `caption` | "The light and dark shades together remind me of the ups and downs of life and finding the balance" |
+| → **`emotion`** | **contentment** &nbsp;← *this is the ST1 label* |
+
+The same painting carries captions from native speakers of all 28 languages,
+and they do not always agree — that disagreement is the subject of ST2.
+
+### Submission format
+
+A `.zip` containing **both** files at the top level:
+
+```
+predictions_text.csv          predictions_multimodal.csv
+```
+
+Each with the header `id,label`, covering every id in the test file, decoys
+included:
+
+```csv
+id,label
+st1_000000,awe
+st1_000001,contentment
+```
+
+`label` must be one of the eight emotion names, lowercase. A submission missing
+either file is rejected — both runs are required.
+
+## ST2: Cross-Cultural Sentiment Divergence Prediction
+
+Given an **artwork image** and the **source-language sentiment distribution
+across annotators**, predict the **target-language sentiment distribution** for
+the same artwork.
+
+The input is a *distribution over annotators*, not a single label. Predictions
+are made per **(image, source language, target language)** triple. This is the
+most ambitious subtask: it asks systems to model cultural distance in emotional
+interpretation rather than classify sentiment within one language.
+
+**Eligibility:** restricted to (image, language) pairs with **≥ 5 annotators**,
+so every evaluated distribution is statistically meaningful rather than a single
+noisy vote. This yields **16,868 eligible pairs** across 25 languages — see the
+per-language counts [below](#class-distribution-per-language).
+
+Four of those languages have very few eligible pairs (Darija 17, Emakhuwa 5,
+Kinyarwanda 9, Urdu 19), so as targets they are unlikely to reach the five
+source partners needed to count toward the ranking (see
+[Evaluation](#evaluation)). They are still scored and reported where possible.
+
+### You are evaluated on unseen artworks
+
+Training covers **every** ordered language pair (572 in the data). What is held
+out is the artworks: training distributions come from the train split, and
+evaluation from **held-back paintings whose annotations in the scored
+languages have never been released**. A painting's responses in one language
+cannot be looked up from another, because none of them are public.
+
+Within an evaluation artwork, languages are split at random into **revealed**
+and **hidden**. Revealed languages appear as sources; hidden languages are only
+ever targets, and their distributions appear nowhere in the input. You may use
+*every* revealed distribution for an artwork when predicting any of its targets,
+not only the source named on the row.
+
+Together these make the subtask a test of modelling how cultures respond to an
+artwork you have never seen, rather than recall.
+
+### Example
+
+Take Vasily Perov's *Children Sleeping* (1870), a real painting in the dataset.
+Here is how native speakers of five languages actually labelled it:
+
+| Language | Annotators | Emotions given | `p_positive` |
+|---|---|---|---|
+| English | 5 | awe, awe, awe, awe, contentment | **1.00** |
+| Hausa | 5 | contentment, contentment, excitement, excitement, sadness | **0.80** |
+| Igbo | 5 | contentment, contentment, awe, excitement, sadness | **0.80** |
+| Korean | 5 | contentment, sadness, sadness, sadness, disgust | **0.20** |
+| Swahili | 5 | sadness, sadness, sadness, sadness, fear | **0.00** |
+
+The same image, read as *peaceful* by English annotators and as *distressing*
+by Swahili annotators. Their captions show why:
+
+> **English** (awe): "The total relaxation on the child's face show just how peaceful her sleep is and how safe she feels…"
+>
+> **Swahili** (fear): "wamelala kwa sakafu, na baridi kali wako hali hatari ya kuwa wagonjwa"
+> — *approximate gloss: they are sleeping on the floor, and in the bitter cold they are in danger of falling ill*
+
+One group sees a child safe at rest; the other sees children on a cold floor at
+risk of illness. **Predicting that shift is the whole subtask.**
+
+*What you are given* — the source distribution and the target language, but not
+the target distribution:
+
+```
+painting        = vasily-perov_children-sleeping-1870
+source_language = English      source_p_positive = 1.00
+target_language = Swahili      target_p_positive = ???
+```
+
+*What you predict* — the proportion of **target-language** annotators who
+responded positively:
+
+```
+p_positive = 0.15     (gold for this triple is 0.00)
+```
+
+Note the target is a **proportion, not a label**. `0.80` means "4 of 5
+annotators responded positively" — Hausa and Igbo above are genuine partial
+splits. With five annotators, though, an observed proportion is also a noisy
+sample of the language's true rate, and scoring accounts for that (see
+[Evaluation](#evaluation)): predict your honest estimate of the proportion.
+Predicting `1.0` or `0.0` is heavily penalised whenever even one annotator
+disagrees.
+
+Copying the source distribution unchanged is the "no cultural shift" baseline.
+It scores **1.05 bits** of log loss on the development data — worse than
+predicting 0.5 everywhere (1.00), because a unanimous source becomes an
+overconfident prediction. Our baseline does better; see
+[Baselines](#baselines).
+
+### Submission format
+
+A `.zip` containing `predictions.csv`, one row per triple in the test file:
+
+```csv
+painting,source_language,target_language,p_positive
+vasily-perov_children-sleeping-1870,English,Swahili,0.15
+vasily-perov_children-sleeping-1870,English,Hausa,0.72
+mark-rothko_no-17-1961(1),English,Tamil,0.64
+```
+
+`p_positive` is a float in `[0, 1]`; `p_negative` is implied as `1 − p_positive`.
+Every triple in the test file must appear exactly once.
+
+## ST3: Image-Only Cross-Cultural Sentiment Prediction
+
+Given **only an artwork image** and a **target language**, predict the
+**proportion of that language's annotators who respond positively** to it.
+
+There is no caption and no other language's response — nothing but the
+painting and the name of the culture looking at it. ST1 gives systems the
+caption, which largely states the emotion; ST2 gives them other cultures'
+responses to the same painting. ST3 is the one subtask that asks the task's
+founding question directly: **do the visual cues for emotion carry the same
+meaning across cultures?**
+
+Predictions are made per **(image, language)** pair, using the same
+eligibility as ST2: pairs with **≥ 5 annotators**, **16,868** in the released
+data across 25 languages.
+
+### Several captions, one target
+
+A painting has several captions per language, often with different emotions.
+They are not inputs — they are counted to form the target. Each caption is one
+annotator; the gold value is the share of them that are positive (see
+[Labels](#labels-how-each-subtask-uses-them)). Disagreement is part of the
+target, not noise to be resolved.
+
+### Example
+
+*What you are given* — one row per (painting, language) and the image path,
+nothing else:
+
+```
+painting,language,image
+vasily-perov_children-sleeping-1870,Hausa,Realism/vasily-perov_children-sleeping-1870.jpg
+vasily-perov_children-sleeping-1870,Korean,Realism/vasily-perov_children-sleeping-1870.jpg
+```
+
+*Where the gold comes from* (hidden) — the annotators' emotions for each
+language:
+
+| Language | Emotions given | Positive | Gold `p_positive` |
+|---|---|---|---|
+| Hausa | contentment, contentment, excitement, excitement, sadness | 4 of 5 | **0.80** |
+| Korean | contentment, sadness, sadness, sadness, disgust | 1 of 5 | **0.20** |
+
+The same image, read mostly positively by Hausa annotators and mostly
+negatively by Korean ones. A system must predict that difference from the
+painting alone — learning, from the training paintings, how each language's
+annotators tend to respond to what is depicted.
+
+### Staged release: ST3 is submitted first
+
+ST1 and ST2 test files contain captions and revealed distributions for the test
+paintings, which would give ST3's answers away. The evaluation period is
+therefore split, with ST3 first:
+
+| Dates | Released | Submitted |
+|---|---|---|
+| 10–16 January 2027 | Test images and the ST3 (painting, language) list | ST3 predictions — final, locked |
+| 17–31 January 2027 | ST1 and ST2 test files | ST1 and ST2 predictions |
+
+ST3 submissions close at 23:59 UTC on 16 January and cannot be changed afterwards.
+
+### Submission format
+
+A `.zip` containing `predictions.csv`, one row per pair in the test file:
+
+```csv
+painting,language,p_positive
+vasily-perov_children-sleeping-1870,Hausa,0.75
+vasily-perov_children-sleeping-1870,Korean,0.35
+```
+
+`p_positive` is a float in `[0, 1]`. Every pair in the test file must appear
+exactly once.
+
+---
+
+# Languages
+
+**28 languages**, concentrated in Africa (11) and Asia (16), with English as the
+sole representative outside those regions.
+
+| Region | Languages |
+|---|---|
+| West Africa (3) | Hausa, Igbo, Yoruba |
+| East Africa (3) | Swahili, Kinyarwanda, Emakhuwa |
+| South Africa (4) | IsiZulu, IsiXhosa, Setswana, IsiNdebele |
+| North Africa (1) | Darija |
+| Middle East / West Asia (2) | Arabic, Turkish |
+| South Asia (3) | Hindi, Tamil, Urdu |
+| Central Asia (3) | Kazakh, Kyrgyz, Uzbek |
+| Southeast Asia (6) | Burmese, Indonesian, Malay, Tagalog, Thai, Vietnamese |
+| East Asia (2) | Chinese, Korean |
+| Other (1) | English |
+
+---
+
+# Getting the Data
+
+```bash
+git clone https://github.com/UwayoOlga/SemEval-2027-Task-2.git
+cd SemEval-2027-Task-2
+```
+
+The ST2 collaboration repository is about 50 MB and needs no Git LFS.
+
+```
+annotations/artelingo28_train_val.csv   173,745 annotations (train + val)
+phase_inputs/dev/st2_test.csv           ST2 development predictions input
+baselines/st2/                          ST2 baseline and task-specific pipeline
+```
+
+This working copy is focused on ST2. The full
+[upstream repository](https://github.com/artemotion-28/artemotion-28) contains
+the artwork images, ST1/ST3 phase inputs and baselines, and the all-subtask
+starter kit. Artwork images are intentionally not copied into this team repo;
+obtain them from the upstream benchmark when required and follow the rights
+terms for each work.
+
+The annotations and ST2 phase inputs are in this repository; Codabench is only
+for submitting predictions. **Train** on the `train` split in `annotations/`.
+For ST2, predict for `phase_inputs/dev/st2_test.csv` in the Development phase
+or `phase_inputs/test/st2_test.csv` in the Evaluation phase.
+
+**Starter kit.** The
+[all-subtask starter notebook](https://github.com/artemotion-28/artemotion-28/blob/main/starter_kit/starter_kit.ipynb)
+is a minimal starting point: it loads the data, trains a very simple baseline
+for each subtask, checks it on the `val` split, and writes a submission zip for
+each subtask's Development phase. It is not included in this ST2-focused working
+copy.
+
+**Test data** is added to `phase_inputs/test/` during the evaluation phase:
+the test images and the ST3 file on 10 January 2027, the ST1 and ST2 files on
+17 January. The evaluation uses 242 held-back paintings. ST3 uses all of them;
+ST1 and ST2 each use a different half, because the ST1 file publishes captions
+that would otherwise reveal the hidden ST2 targets on the same paintings.
+
+**Competition registration** is on Codabench, one competition per subtask:
+
+| Subtask | Codabench |
+|---|---|
+| ST1: Cross-Cultural Emotion Prediction | [competitions/18466](https://www.codabench.org/competitions/18466/) |
+| ST2: Cross-Cultural Sentiment Divergence Prediction | [competitions/18467](https://www.codabench.org/competitions/18467/) |
+| ST3: Image-Only Cross-Cultural Sentiment Prediction | [competitions/18468](https://www.codabench.org/competitions/18468/) |
+
+---
+
+# Dataset Description
+
+Each row is one annotator's response to one painting, in one language.
+
+| Column | Description |
+|---|---|
+| `painting` | painting identifier, e.g. `mark-rothko_no-17-1961(1)` |
+| `image_name` | path to the image, relative to `images/` |
+| `image_id` | numeric id — **not unique across paintings**, see [Working With the Data](#working-with-the-data) |
+| `art_style` | WikiArt style, e.g. `Color_Field_Painting` |
+| `genre` | WikiArt genre, e.g. `abstract_painting` |
+| `language` | annotator's language (28 values) |
+| `caption` | free-form caption describing the emotional response |
+| `emotion` | one of nine emotion labels |
+| `split` | `train` or `val` |
+
+To load an image: `images/<image_name>`.
+
+### Labels: how each subtask uses them
+
+Annotators chose from nine emotion categories. The subtasks use them
+differently:
+
+**ST1 predicts the emotion itself** — eight classes (*something else* / *other*
+excluded), leaving **160,504** labelled instances of the 173,745 total. The
+classes are imbalanced, from contentment at 32.6% down to anger at 2.2%, which
+is why **F1-Macro** is the metric rather than accuracy.
+
+**ST2 and ST3 aggregate annotators into a binary sentiment distribution**, mapping the
+eight to valence following Russell (1980):
+
+| Sentiment | Emotions |
+|---|---|
+| **positive** | amusement, awe, contentment, excitement |
+| **negative** | anger, disgust, fear, sadness |
+
+The binary reduction is necessary for ST2 and ST3 because most (image, language) pairs
+have five annotators — enough to estimate two bins, not eight. Overall balance
+is 69.0% positive / 31.0% negative.
+
+### Splits
+
+Splits are made at the **image level**: a painting belongs to exactly one split,
+and all of its annotations across all 28 languages follow it. The same artwork
+therefore never appears on both sides of the boundary in a different language.
+
+---
+
+# Class Distribution Per Language
+
+Binary-mappable annotations only. `ST2-eligible pairs` counts (image, language)
+pairs with ≥ 5 annotators — the subset ST2 evaluates on.
+
+| Language | Region | Train (pos/neg) | Val (pos/neg) | Train | Val | % positive | ST2-eligible pairs |
+|---|---|---|---|---|---|---|---|
+| Arabic | Middle East / West Asia | 4,227 / 828 | 246 / 34 | 5,055 | 280 | 83.8% | 564 |
+| Burmese | Southeast Asia | 3,937 / 1,530 | 202 / 92 | 5,467 | 294 | 71.8% | 208 |
+| Chinese | East Asia | 4,360 / 2,035 | 251 / 96 | 6,395 | 347 | 68.4% | 1,174 |
+| Darija | North Africa | 4,067 / 1,939 | 211 / 105 | 6,006 | 316 | 67.7% | 17 |
+| Emakhuwa | East Africa | 1,338 / 396 | 68 / 13 | 1,734 | 81 | 77.5% | 5 |
+| English | Other | 3,925 / 1,556 | 240 / 68 | 5,481 | 308 | 71.9% | 684 |
+| Hausa | West Africa | 5,390 / 1,585 | 283 / 80 | 6,975 | 363 | 77.3% | 979 |
+| Hindi | South Asia | 4,900 / 1,597 | 246 / 73 | 6,497 | 319 | 75.5% | 952 |
+| Igbo | West Africa | 5,526 / 1,798 | 298 / 92 | 7,324 | 390 | 75.5% | 1,340 |
+| Indonesian | Southeast Asia | 3,050 / 1,182 | 158 / 70 | 4,232 | 228 | 71.9% | 308 |
+| IsiNdebele | South Africa | 1,373 / 642 | 70 / 32 | 2,015 | 102 | 68.2% | 0 |
+| IsiXhosa | South Africa | 1,354 / 496 | 72 / 23 | 1,850 | 95 | 73.3% | 0 |
+| IsiZulu | South Africa | 4,588 / 2,185 | 241 / 116 | 6,773 | 357 | 67.7% | 798 |
+| Kazakh | Central Asia | 1,430 / 818 | 75 / 32 | 2,248 | 107 | 63.9% | 0 |
+| Kinyarwanda | East Africa | 3,959 / 1,425 | 209 / 81 | 5,384 | 290 | 73.5% | 9 |
+| Korean | East Asia | 3,841 / 3,136 | 206 / 163 | 6,977 | 369 | 55.1% | 1,108 |
+| Kyrgyz | Central Asia | 2,882 / 3,228 | 144 / 162 | 6,110 | 306 | 47.2% | 670 |
+| Malay | Southeast Asia | 4,274 / 2,009 | 233 / 111 | 6,283 | 344 | 68.0% | 765 |
+| Setswana | South Africa | 4,332 / 1,410 | 219 / 69 | 5,742 | 288 | 75.5% | 345 |
+| Swahili | East Africa | 4,283 / 2,659 | 224 / 148 | 6,942 | 372 | 61.6% | 1,048 |
+| Tagalog | Southeast Asia | 4,222 / 2,284 | 211 / 135 | 6,506 | 346 | 64.7% | 699 |
+| Tamil | South Asia | 4,056 / 1,548 | 215 / 91 | 5,604 | 306 | 72.3% | 699 |
+| Thai | Southeast Asia | 2,559 / 1,518 | 146 / 72 | 4,077 | 218 | 63.0% | 254 |
+| Turkish | Middle East / West Asia | 4,587 / 1,926 | 247 / 98 | 6,513 | 345 | 70.5% | 601 |
+| Urdu | South Asia | 2,283 / 661 | 128 / 32 | 2,944 | 160 | 77.7% | 19 |
+| Uzbek | Central Asia | 5,293 / 1,677 | 276 / 88 | 6,970 | 364 | 75.9% | 1,093 |
+| Vietnamese | Southeast Asia | 4,723 / 2,587 | 255 / 139 | 7,310 | 394 | 64.6% | 1,298 |
+| Yoruba | West Africa | 4,399 / 2,634 | 228 / 140 | 7,033 | 368 | 62.5% | 1,231 |
+| **Total** | | | | **152,447** | **8,057** | | **16,868** |
+
+Class balance varies widely — from 47.2% positive (Kyrgyz) to 83.8% (Arabic).
+Three languages (IsiNdebele, IsiXhosa, Kazakh) have no ST2-eligible pairs
+because no painting reaches 5 annotators in them; they remain fully available
+for ST1.
+
+---
+
+# Working With the Data
+
+**Identify a painting by `painting` or `image_name`, not `image_id`.** Those two
+are 1:1 with the image file; `image_id` is not unique across paintings, so
+grouping on it merges unrelated works. This matters whenever you group,
+deduplicate, or build your own cross-validation folds — the released split is
+disjoint at the painting level, and grouping on `image_id` would not preserve
+that.
+
+**Language names are capitalised consistently** (`Arabic`, `Chinese`,
+`English`, …) and match exactly the names used in the competition input files
+and expected in submissions, so no normalisation is needed.
+
+**Exclude the ambiguous emotions.** Filter out `something else` and `other` —
+they are not ST1 classes and are excluded from ST2's distributions too, so
+leaving them in will make your class counts disagree with the table above.
+
+---
+
+# Evaluation
+
+| Subtask | Primary metric | Also reported |
+|---|---|---|
+| **ST1** | **F1-Macro** over the eight emotion classes, computed per language then macro-averaged across languages (see *Languages scored at test time* below) | F1-Weighted, Accuracy; multimodal gain over text-only (F1-Macro difference), overall and per language |
+| **ST2** | **Log loss** on the target-language annotator counts, in bits per annotator (lower is better) | Jensen–Shannon Divergence; Pearson correlation of cross-lingual sentiment shift |
+| **ST3** | **Within-painting cultural contrast**: Pearson correlation between predicted and observed `p_positive` across each painting's languages, averaged over paintings (higher is better) | Log loss on the language's annotator counts, as for ST2 |
+
+**ST1** rankings use the **multimodal** run. Every language contributes equally to the macro-average regardless of how many
+instances it has, and every emotion contributes equally regardless of how rare
+it is, so neither high-resource languages nor common emotions dominate — consistent with the task's
+cross-cultural-equity motivation. Within a language, F1-Macro averages over the
+emotions that occur in that language's gold labels; an emotion with no gold
+instances there is left out, whether or not you predict it.
+
+**ST2** scores each triple by how likely your predicted `p_positive` makes the
+observed annotator counts. For a target with `n` annotators, `k` of them
+positive, and prediction `q`:
+
+```
+log loss = −( k·log₂(q) + (n − k)·log₂(1 − q) ) / n
+```
+
+with `q` clipped to `[0.01, 0.99]`. Most target distributions come from five
+annotators, so the observed proportion is a noisy sample of the true rate. Log
+loss is a proper scoring rule, so your expected score is best when you predict
+that true rate. Divergence against the observed proportion would instead reward
+overconfident predictions. JSD is still reported for comparison.
+
+Scores are aggregated hierarchically: mean per (source, target) language pair →
+averaged across each target's eligible source partners → macro-averaged across
+target languages with at least 5 eligible partners on at least 3 paintings.
+
+**ST3** ranks by whether a system knows which cultures read the *same*
+painting more positively than others. For each test painting with at least 3
+scored languages, we correlate your predictions with the observed proportions
+across its languages, then average over paintings. How positive a painting is
+overall cancels out, so predicting the same value for every language scores 0;
+paintings whose observed proportions are all equal are skipped. Log loss, which
+does check that predictions are realistic proportions, is reported alongside
+but not ranked: averaged per language, then across languages with at least 20
+evaluation pairs.
+
+### Languages scored at test time
+
+The English, Arabic and Chinese annotations of the test paintings are already
+public, in the original [ArtELingo](https://github.com/Vision-CAIR/artelingo)
+release. Those three languages are therefore **not scored in the evaluation
+phase**: they are left out of the ST1 and ST3 test files, and in ST2 they may
+appear as revealed sources but never as targets. The test sets cover **21
+languages** in ST3, 20 in ST1 and 20 ST2 target languages; the remaining
+languages have too few test annotations.
+
+A language with very little test data would swing the ranking on a handful of
+items, so in ST1 and ST2 it counts towards the ranking only if it has **at least
+50 test captions** (ST1) or **at least 5 source partners on at least 3 test
+paintings** (ST2, as a target). Smaller languages stay in the test file and are
+scored, shown as unranked in the per-language results. 18 languages are ranked
+in each of ST1 and ST2. The development phase scores every language in the
+`val` split, and every one meets these minimums there.
+
+Do not use annotations of the evaluation paintings from any other source,
+including the original ArtELingo release (see
+[Can I use LLMs or additional data?](#can-i-use-llms-or-additional-data)).
+
+---
+
+# Baselines
+
+The full upstream repository has baselines for all three subtasks. This
+ST2-focused working copy retains the
+[`baselines/st2/`](baselines/st2/) pipeline; the
+[ST1](https://github.com/artemotion-28/artemotion-28/tree/main/baselines/st1)
+and
+[ST3](https://github.com/artemotion-28/artemotion-28/tree/main/baselines/st3)
+baseline code remains available upstream.
+
+| Subtask | Baseline | Result |
+|---|---|---|
+| **ST1** | Fine-tuned XLM-R (text) + ViT (image), concatenation fusion, trained to convergence with early stopping | F1-Macro **0.535** multimodal vs. **0.550** text-only; **0.522** for the multimodal run on the decoy rows of the development input file, where each caption is paired with a different painting's image. Multimodal beats text-only in 9 of 28 languages (development data) |
+| **ST2** | Blends the source distribution with a target-language prior, weight tuned on training data | log loss **0.80** bits vs. **0.88** for the target-language prior alone and **1.05** for copying the source (development data) |
+| **ST3** | Logistic regression on frozen CLIP ViT-B/32 image features and the target language, with language-specific image weights | cultural contrast **0.45** vs. **0.37** when the image means the same for every language and **0.36** for the target-language prior alone (development data) |
+
+
+---
+
+# Important Dates
+
+**Submission deadlines on Codabench are 23:59 UTC** on the date shown, since
+Codabench closes phases at midnight UTC. Other deadlines (papers, reviews)
+are **11:59 PM AoE (Anywhere on Earth)**. The schedule follows the official
+[SemEval-2027 timeline](https://semeval.github.io/SemEval2027/).
+
+| Event | Date |
+|---|---|
+| Training and development data | Available now |
+| Development phase opens on Codabench | 24 October 2026 (open now) |
+| Evaluation period starts; ST3 test released | 10 January 2027 |
+| ST3 submissions close (locked) | 16 January 2027 |
+| ST1 and ST2 test files released | 17 January 2027 |
+| Evaluation period ends | 31 January 2027 |
+| System paper submission *(tentative)* | February 2027 |
+| Notification to authors *(tentative)* | March 2027 |
+| Camera-ready due *(tentative)* | April 2027 |
+| SemEval-2027 workshop | Summer 2027, co-located with ACL 2027 (Kyoto, 17–22 August 2027) |
+
+### Phases
+
+**Data release (now).** Full training and development data for all subtasks
+across the 28 languages. Baseline code for all three subtasks
+is in [`baselines/`](baselines/).
+
+**Development (Oct 2026 – Jan 2027).** Build and refine your systems. Results
+are visible only to your team and the leaderboard stays hidden, so an early
+score cannot discourage anyone. Remember ST1 requires *both* a text-only and a
+multimodal run.
+
+**Evaluation (10–31 Jan 2027).** Test data is released and you submit for the
+subtasks you entered. Only your final submission counts. The period is
+staged: ST3 is submitted and locked by 16 January, before the ST1 and ST2 test
+files are released on 17 January (see
+[ST3](#st3-image-only-cross-cultural-sentiment-prediction)).
+
+**System papers (Feb 2027).** Required for inclusion in the official ranking,
+and peer-reviewed by other participating teams.
+
+**Workshop (Summer 2027).** Results presented at SemEval-2027, co-located with
+ACL 2027 in Kyoto.
+
+---
+
+# How to Participate
+
+1. **Register** on Codabench for each subtask you enter:
+   [ST1](https://www.codabench.org/competitions/18466/),
+   [ST2](https://www.codabench.org/competitions/18467/),
+   [ST3](https://www.codabench.org/competitions/18468/).
+2. **Choose your subtasks** — any combination.
+3. **Choose your languages** — any subset of the 28.
+4. **Download the data** from this repository.
+5. **Build your system.** The
+   [starter kit](https://github.com/artemotion-28/artemotion-28/blob/main/starter_kit/starter_kit.ipynb)
+   is a working end-to-end example. For ST1, remember that *both* a text-only
+   and a multimodal run are required.
+6. **Submit predictions** during the evaluation period: ST3 by 16 January,
+   ST1 and ST2 between 17 and 31 January 2027.
+7. **Write a system description paper** — required to appear in the official
+   ranking.
+
+---
+
+# Competition Rules and Terms
+
+**Scores.** By submitting results you consent to the public release of your
+scores on the competition website, at the SemEval-2027 workshop, and in the
+proceedings. Organizers have discretion over the release and choice of metrics,
+and may withhold scores for incomplete, erroneous, deceptive, or rule-violating
+submissions. Inclusion of a submission's scores does not constitute endorsement.
+
+**Teams.** Participants may be involved in only one team; exceptions require
+prior approval, requested before the evaluation period begins. Each team uses
+exactly one account, and team membership cannot change once evaluation starts.
+
+**Submissions.** During development, results are visible only to your team.
+During evaluation, only your final submission counts for the ranking.
+
+**Post-competition.** Gold labels are released after the competition. Teams are
+encouraged to report all their system variants in their paper, clearly marking
+which was the official submission.
+
+**Papers.** A system description paper is required for inclusion in the official
+ranking. Each participating team is expected to review another team's paper.
+
+**Data use.** The annotations are released under CC BY 4.0 for scientific and
+research purposes. They contain no personally identifiable information and must
+not be used to identify or profile individuals. Please direct interested parties
+to this repository rather than redistributing modified copies.
+
+**No warranty.** The organizers and their institutions provide no warranties on
+dataset correctness or completeness and accept no liability arising from its
+access or use.
+
+---
+
+# FAQs
+
+**Do I have to enter every subtask?**
+No. Any combination.
+
+**Do I have to cover all 28 languages?**
+No, any subset.
+
+**What exactly do I submit for ST1?**
+Two runs — text-only and multimodal — in a single archive. Both are required.
+The primary ranking uses the multimodal run.
+
+**My multimodal system barely differs from my text-only one. Is that a problem?**
+Yes, potentially. Runs that do not measurably condition on the image are
+excluded from the multimodal leaderboard. In our own baseline, fusion
+underperforms text-only in 19 of 28 languages, and giving each caption a
+different painting's image costs it only about one point of F1 — so a system
+that quietly ignores the image is a real failure mode we check for —
+using the decoy rows described under
+[ST1](#st1-cross-cultural-emotion-prediction).
+
+**Why does the ST1 test file repeat captions?**
+Each real instance has a decoy: the same caption with a different painting's
+image. Predict every row normally. Decoys never count toward your scores; they
+only measure whether your multimodal run uses the image and whether your
+text-only run ignores it.
+
+<a id="can-i-use-llms-or-additional-data"></a>
+**Can I use LLMs or additional data?**
+Yes, with one restriction.
+
+- **Models.** Pretrained image, language and vision-language models (including
+  LLMs) are allowed in every subtask, frozen or fine-tuned. There is no limit on
+  the number or size of models in your system.
+- **Additional labeled data.** Allowed, including the original
+  [ArtELingo](https://github.com/Vision-CAIR/artelingo) and ArtEmis
+  annotations, **except** for the evaluation paintings: your Evaluation-phase
+  system must not use any annotation, from any source, of a painting in
+  `phase_inputs/test/`. `phase_inputs/test/st3_test.csv`, released on 10 January
+  2027, lists every evaluation painting of all three subtasks; filter your
+  external data against it before training your final system.
+- **Training splits.** During the Development phase, train on `train` only,
+  since that phase is scored on `val`. For the Evaluation phase you may train on
+  `train` and `val` together.
+- **Unlabeled images.** Allowed, including the evaluation images (for example
+  for self-training on your own predictions).
+
+Cite every external resource in your system description paper. Organizers may
+ask teams for their code to verify results.
+
+**Do I get the artwork images?**
+Yes, mirrored here for convenience. They are third-party works and are not
+relicensed — see [License](#license). The released data also includes each
+image's source URL.
+
+**Why do some languages have no ST2 pairs?**
+ST2 needs ≥ 5 annotators per (image, language) pair. IsiNdebele, IsiXhosa and
+Kazakh do not reach that threshold for any painting. They are fully available for ST1.
+
+**When are gold labels released?**
+After the competition ends.
+
+**Do I need to attend the workshop for my paper to be published?**
+No. Publication does not require attendance.
+
+**Our system did poorly. Should we still write a paper?**
+Yes. In a task specifically about when visual features fail to transfer across
+cultures, negative results are arguably the point.
+
+---
+
+# Communication
+
+- **Questions about the data or task:** [open an issue](https://github.com/artemotion-28/artemotion-28/issues) in this repository.
+- **Announcements:** posted on this repository.
+
+---
+
+# Citation
+
+Until the task description paper is published, please cite the underlying
+dataset:
+
+```bibtex
+@inproceedings{mohamed-etal-2024-artelingo28,
+    title     = {No Culture Left Behind: ArtELingo-28, a Benchmark of WikiArt with Captions in 28 Languages},
+    author    = {Mohamed, Youssef and Li, Runjia and Ahmad, Ibrahim Said and Haydarov, Kilichbek and Torr, Philip and Church, Kenneth and Elhoseiny, Mohamed},
+    booktitle = {Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing},
+    year      = {2024},
+    pages     = {20939--20962},
+    address   = {Miami, Florida, USA},
+    publisher = {Association for Computational Linguistics}
+}
+```
+
+---
+
+# Organizers
+
+Contact us at [SemEval Task-12 Team](mailto:artemotion-28@googlegroups.com). 
+
+| Organizer | Affiliation | Role |
+|---|---|---|
+| Youssef Mohamed | KAUST | Lead Organizer |
+| Ibrahim Said Ahmad | UW–Stevens Point | Lead Organizer |
+| Yunusa Haruna | CMVS, University of Oulu | Co-Organizer |
+| Adamu Lawan | Beihang Univ. & Beijing GoerTek Alpha Labs | Co-Organizer |
+| Faizan Farooq Khan | KAUST | Co-Organizer |
+| Usman Naseem | Macquarie University | Co-Organizer |
+| Shamsuddeen Hassan Muhammad | Imperial College London | Co-Organizer |
+| Atnafu Lambebo Tonja | University College London | Co-Organizer |
+| Idris Abdulmumin | University of Pretoria | Co-Organizer |
+| Seid Muhie Yimam | University of Hamburg | Co-Organizer |
+| Mohamed Elhoseiny | KAUST | Advisory Organizer |
+
+Three organizers are co-authors of the ArtELingo-28 dataset paper, with direct
+knowledge of the collection process. Several have prior shared-task organization
+experience across AfriSenti-SemEval 2023, SemRel 2024, SemEval-2025 Task 11, and
+SemEval-2026 Tasks 3 and 9.
+
+---
+
+# Ethical Statement
+
+The dataset consists of publicly available artworks and anonymized multilingual
+annotations. Annotator identifiers have been removed and no personally
+identifiable information is retained. The task does not involve identifying or
+profiling individuals, and any such use is outside its intended scope. The
+organizers adhere to the [ACL Code of Ethics](https://www.aclweb.org/portal/content/acl-code-ethics).
+
+---
+
+# License
+
+**This repository contains three kinds of material under different terms.**
+
+**Annotations — CC BY 4.0.** Everything in `annotations/` (captions, emotion
+labels, splits, metadata) is released by the ArtEmotion-28 organizers under the
+[Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/).
+Share and adapt freely, including commercially, with attribution.
+
+All task resources will be archived on **Zenodo** after the task concludes, so
+the benchmark remains available independently of this repository.
+
+**Images — not included or relicensed here.** The paintings are third-party
+works sourced from [WikiArt](https://www.wikiart.org). They are **not** covered
+by the CC BY 4.0 grant and are not relicensed by us. Obtain them from the
+[upstream benchmark](https://github.com/artemotion-28/artemotion-28) only as
+needed for this task; all rights remain with the original rights holders.
+Consult the terms applying to each work at its source before other use.
+
+**Baseline code — MIT.** The code in `baselines/` is released under the
+[MIT License](baselines/LICENSE).
+
+See [LICENSE](LICENSE) for the full statement.
