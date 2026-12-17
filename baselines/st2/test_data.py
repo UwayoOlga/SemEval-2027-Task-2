@@ -60,6 +60,22 @@ class AggregateSentimentSharesTests(unittest.TestCase):
         )
         self.assertEqual(val_shares.loc[0, "p_positive"], 0)
 
+    def test_defaults_to_training_split_to_reduce_leakage_risk(self):
+        rows = [
+            annotation("p1", "English", "amusement", "train"),
+            annotation("p1", "English", "anger", "train"),
+            annotation("p1", "English", "amusement", "val"),
+            annotation("p1", "English", "amusement", "val"),
+            annotation("p1", "English", "amusement", "val"),
+        ]
+
+        shares = aggregate_sentiment_shares(
+            pd.DataFrame(rows), min_annotators=1
+        )
+
+        self.assertEqual(shares.loc[0, "n"], 2)
+        self.assertEqual(shares.loc[0, "p_positive"], 0.5)
+
 
 class SourceTargetPairTests(unittest.TestCase):
     def test_creates_ordered_pairs_without_same_language_rows(self):

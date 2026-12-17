@@ -72,7 +72,7 @@ def load_annotations(path: str | Path | None = None) -> pd.DataFrame:
 
 def aggregate_sentiment_shares(
     annotations: pd.DataFrame,
-    split: str | None = None,
+    split: str | None = "train",
     min_annotators: int = MIN_ANNOTATORS,
 ) -> pd.DataFrame:
     """Aggregate binary-mappable labels by painting and language.

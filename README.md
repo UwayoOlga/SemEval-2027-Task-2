@@ -358,9 +358,17 @@ baselines/st2/                          ST2 baseline and task-specific pipeline
 This working copy is focused on ST2. The full
 [upstream repository](https://github.com/artemotion-28/artemotion-28) contains
 the artwork images, ST1/ST3 phase inputs and baselines, and the all-subtask
-starter kit. Artwork images are intentionally not copied into this team repo;
-obtain them from the upstream benchmark when required and follow the rights
-terms for each work.
+starter kit. Artwork images are intentionally not copied into this team repo.
+To fetch the annotation-referenced images locally, install Git and run:
+
+```bash
+python3 scripts/fetch_images.py
+```
+
+On Windows, use `py -3 scripts/fetch_images.py`. The script retrieves only the
+`images/` folder from the official upstream repository, checks the referenced
+files, and saves them locally. `/images/` is Git-ignored, so they are not
+uploaded to this team repo. See the [image rights notice](#license).
 
 The annotations and ST2 phase inputs are in this repository; Codabench is only
 for submitting predictions. **Train** on the `train` split in `annotations/`.

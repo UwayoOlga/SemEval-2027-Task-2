@@ -40,9 +40,11 @@ It writes `results/<phase>/predictions.csv` and
 `data.py` provides reusable ST2 loading and preprocessing functions:
 
 - `load_annotations()` loads the annotation fields used by ST2.
-- `aggregate_sentiment_shares(..., split="train")` excludes ambiguous labels,
-  aggregates positive counts by painting and language, and applies the
-  five-annotator eligibility threshold.
+- `aggregate_sentiment_shares()` defaults to the `train` split to reduce
+  leakage risk. It excludes ambiguous labels, aggregates positive counts by
+  painting and language, and applies the five-annotator eligibility threshold.
+  Pass `split="val"` for validation or `split=None` only when intentionally
+  aggregating both splits.
 - `build_source_target_pairs(shares)` creates ordered cross-language training
   pairs. Its target count and share columns are gold labels and must not be
   passed to a model as input features.
@@ -63,8 +65,9 @@ run `python3 evaluation.py` (or `py -3 evaluation.py` on Windows) from this
 folder to report the score and per-target results.
 
 Run all focused tests with `py -3 -m unittest test_data.py test_evaluation.py
-test_multisource_blend.py` on Windows or `python3 -m unittest test_data.py
-test_evaluation.py test_multisource_blend.py` elsewhere.
+test_multisource_blend.py test_fetch_images.py` on Windows or
+`python3 -m unittest test_data.py test_evaluation.py test_multisource_blend.py
+test_fetch_images.py` elsewhere.
 
 ## Multi-source candidate
 
